@@ -1,0 +1,18 @@
+/* Treino de Guitarra fora do navegador: abre a pasta web/ sem internet nenhuma */
+const {app,BrowserWindow,protocol,session,systemPreferences,Menu}=require('electron'),fs=require('fs'),path=require('path');
+protocol.registerSchemesAsPrivileged([{scheme:'treino',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,codeCache:true}}]);
+const MIME={html:'text/html; charset=utf-8',js:'text/javascript',wav:'audio/wav',png:'image/png',pdf:'application/pdf',json:'application/json',webmanifest:'application/manifest+json'};
+app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');
+if(!app.requestSingleInstanceLock())app.quit();
+let win=null;app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});
+app.whenReady().then(async()=>{
+  /* livro.pdf e dados.json, se existirem, ficam na pasta de dados de cada pessoa, nunca dentro do app */
+  protocol.handle('treino',r=>{const n=path.basename(decodeURIComponent(new URL(r.url).pathname))||'index.html',dir=['livro.pdf','dados.json'].includes(n)?app.getPath('userData'):path.join(__dirname,'web');
+    try{return new Response(fs.readFileSync(path.join(dir,n)),{headers:{'content-type':MIME[n.split('.').pop()]||'application/octet-stream'}})}catch(e){return new Response('',{status:404})}});
+  const S=session.defaultSession,ok=p=>['media','clipboard-sanitized-write','screen-wake-lock'].includes(p);
+  S.setPermissionRequestHandler((w,p,cb)=>cb(ok(p)));S.setPermissionCheckHandler((w,p)=>ok(p));
+  if(process.platform==='darwin'){try{await systemPreferences.askForMediaAccess('microphone')}catch(e){}}else Menu.setApplicationMenu(null);
+  const abre=()=>{win=new BrowserWindow({width:1280,height:860,minWidth:380,minHeight:600,backgroundColor:'#053a4c',title:'Treino de Guitarra',webPreferences:{backgroundThrottling:false,contextIsolation:true,sandbox:true}});win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.on('closed',()=>win=null);win.loadURL('treino://app/index.html')};
+  abre();app.on('activate',()=>{if(!win)abre()});
+});
+app.on('window-all-closed',()=>app.quit());
